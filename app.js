@@ -1,0 +1,289 @@
+'use strict';
+const DISCLAIMER = '투자 참고용 신호이며 매매 판단과 책임은 사용자에게 있음';
+const KEY = 'macd.connection';
+const DATA_KEY = 'macd.data';
+const view = document.getElementById('view');
+const nav = document.getElementById('nav');
+let data = null;
+let filter = 'all';
+let errorText = '';
+let busy = false;
+
+const storage = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+  remove(k) { localStorage.removeItem(k); },
+};
+
+/** 시트에서 온 글자는 항상 textContent로 넣는다 (HTML로 해석하지 않음). */
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat().filter((c) => c !== false && c != null && c !== ''));
+  return el;
+}
+
+/** 비밀번호를 보내도 되는 주소인가: Apps Script 웹 앱 또는 개발용 localhost. */
+function allowedUrl(text) {
+  try {
+    const u = new URL(text);
+    if (u.protocol === 'https:' && u.hostname === 'script.google.com') return true;
+    return ['localhost', '127.0.0.1'].includes(u.hostname);
+  } catch { return false; }
+}
+
+async function api(action, extra = {}, conn = storage.get(KEY)) {
+  // Content-Type을 지정하지 않아야 Apps Script가 받을 수 있는 단순 요청이 된다
+  const res = await fetch(conn.url, { method: 'POST', body: JSON.stringify({ token: conn.token, action, ...extra }) });
+  if (!res.ok) throw new Error(`서버 응답 오류 (${res.status})`);
+  const body = await res.json();
+  if (!body.ok) throw new Error(body.error === 'unauthorized' ? '앱 비밀번호가 맞지 않아요' : body.error);
+  return body;
+}
+
+async function refresh() {
+  busy = true; render();
+  try {
+    data = await api('read');
+    storage.set(DATA_KEY, data);
+    errorText = '';
+  } catch (e) {
+    errorText = `새로 불러오지 못했어요: ${e.message}`;
+  }
+  busy = false; render();
+}
+
+// ---------------- 연결 화면 ----------------
+function connectView() {
+  const url = h('input', { type: 'url', autocomplete: 'off', placeholder: 'https://script.google.com/macros/s/…/exec' });
+  const token = h('input', { type: 'password', autocomplete: 'off' });
+  const submit = async (ev) => {
+    ev.preventDefault();
+    const conn = { url: url.value.trim(), token: token.value.trim() };
+    if (!allowedUrl(conn.url)) { errorText = 'Apps Script 웹 앱 주소(https://script.google.com/…)를 넣어 주세요'; return render(); }
+    try {
+      data = await api('read', {}, conn);
+      storage.set(KEY, conn); storage.set(DATA_KEY, data);
+      errorText = '';
+      location.hash = '#signals';
+    } catch (e) { errorText = `연결하지 못했어요: ${e.message}`; }
+    render();
+  };
+  return [
+    h('h1', {}, 'MACD 신호'),
+    h('p', { class: 'sub' }, '처음 한 번만 연결하면 돼요.'),
+    errorText && h('p', { class: 'error', role: 'alert' }, errorText),
+    h('form', { class: 'card', onsubmit: submit },
+      h('label', {}, '웹 앱 주소', url),
+      h('label', {}, '앱 비밀번호', token),
+      h('button', { class: 'button primary', type: 'submit' }, '연결')),
+    h('p', { class: 'small center' }, DISCLAIMER),
+  ];
+}
+
+// ---------------- 신호 화면 ----------------
+const isBuy = (r) => r['신호'].includes('매수');
+const isProv = (r) => r['확정여부'].startsWith('잠정');
+const isCancel = (r) => r['확정여부'].startsWith('취소');
+
+function badge(text, kind) { return h('span', { class: `badge ${kind}` }, text); }
+
+function signalCard(r) {
+  const status = r['확정여부'].split(' ')[0];
+  const date = (r['확정여부'].match(/\((.*)\)/) || [])[1] || '';
+  return h('article', { class: 'card' },
+    h('div', { class: 'row' },
+      h('div', {}, h('b', { class: 'name' }, r['종목명'] || r['종목코드']), ' ', h('span', { class: 'code' }, r['종목코드'])),
+      h('div', { class: 'badges' },
+        status === '잠정' && badge('잠정', 'prov'),
+        status === '취소' && badge('취소', ''),
+        badge(r['신호'], isCancel(r) ? '' : isBuy(r) ? 'buy' : 'sell'))),
+    h('p', { class: 'reason' }, r['신호 사유']),
+    h('div', { class: 'facts' },
+      h('div', {}, '권장 비중', h('b', {}, r['권장 비중(%)'] ? `${r['권장 비중(%)']}%` : '-')),
+      h('div', {}, '지금 구간', h('b', {}, r['월말 판정 구간'] || '-')),
+      h('div', {}, '기준일', h('b', {}, date.slice(5) || '-'))));
+}
+
+function holdingsSummary(rows) {
+  const held = rows.filter((r) => r['구분'] === '보유');
+  if (!held.length) return null;
+  const order = { '현금 구간': 0, '보유 구간': 1 };
+  held.sort((a, b) => (order[a['월말 판정 구간']] ?? 2) - (order[b['월말 판정 구간']] ?? 2));
+  const cash = held.filter((r) => r['월말 판정 구간'] === '현금 구간').length;
+  return h('section', { class: 'stack' },
+    h('h2', {}, '보유종목 지금 구간', h('span', { class: 'accent' }, `현금 구간 ${cash} / ${held.length}`)),
+    h('p', { class: 'small' }, '월말까지 현금 구간이면 매도 신호가 나와요. 지금은 참고용이에요.'),
+    h('div', { class: 'list' }, held.map((r) => h('div', { class: 'line' },
+      h('div', {}, h('div', { class: 'title' }, r['종목명'] || r['종목코드']), h('div', { class: 'small' }, r['종목코드'])),
+      badge(r['월말 판정 구간'] || r['상태'], r['월말 판정 구간'] === '보유 구간' ? 'buy' : r['월말 판정 구간'] ? 'sell' : '')))));
+}
+
+function signalsView() {
+  const rows = data?.signals ?? [];
+  const signals = rows.filter((r) => r['신호'] && r['신호'] !== '없음');
+  const pass = (r) => filter === 'all' || (filter === 'prov' ? isProv(r) : !isCancel(r) && (filter === 'buy') === isBuy(r));
+  const shown = signals.filter(pass);
+  const held = shown.filter((r) => r['구분'] === '보유');
+  const watch = shown.filter((r) => r['구분'] === '관심');
+  const failed = rows.filter((r) => r['상태'] === '데이터오류').length;
+  const section = (title, note, list) => list.length > 0 &&
+    h('section', { class: 'stack' }, h('h2', {}, title, note && h('span', { class: 'accent' }, note)), list.map(signalCard));
+  return [
+    h('header', { class: 'header' },
+      h('div', {}, h('h1', {}, '오늘의 신호'),
+        h('p', { class: 'sub' }, data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요')),
+      h('button', { class: 'chip', onclick: refresh, disabled: busy }, busy ? '불러오는 중' : '새로고침')),
+    errorText && h('p', { class: 'error', role: 'alert' }, errorText),
+    signals.some(isProv) && h('p', { class: 'notice' }, h('b', {}, '잠정'), ' 신호는 월말 장중 가격 기준이에요. 다음 거래일 아침에 종가로 확정 또는 취소돼요.'),
+    signals.length > 0 && h('div', { class: 'filters', role: 'group', 'aria-label': '신호 필터' },
+      [['all', '전체'], ['buy', '매수'], ['sell', '매도'], ['prov', '잠정']].map(([id, label]) =>
+        h('button', { class: 'chip', 'aria-pressed': String(filter === id), onclick: () => { filter = id; render(); } }, label))),
+    section('보유종목', '매도 신호 우선 표시', held),
+    section('관심종목', '', watch),
+    signals.length === 0 && h('div', { class: 'card' }, h('b', {}, '새 신호가 없어요'),
+      h('p', { class: 'reason' }, '신호는 매달 마지막 거래일 종가를 기준으로 나와요.')),
+    holdingsSummary(rows),
+    failed > 0 && h('p', { class: 'small' }, `시세를 받지 못한 종목 ${failed}개 (신호 탭에서 확인)`),
+    h('p', { class: 'small center' }, DISCLAIMER),
+  ];
+}
+
+// ---------------- 설정 화면 ----------------
+const DEFAULT_PREFS = { master: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
+const KINDS = [
+  ['exit', '보유종목 매도', '전량 매도 신호 · 맨 먼저 보내요'],
+  ['newbuy', '매수 신호', '월말 판정에서 새로 매수 구간이 된 종목'],
+  ['sell_watch', '관심종목 매도', '관심종목의 매도 신호'],
+  ['prov', '월말 장중 잠정 신호', '끄면 다음 거래일에 확정된 신호만 받아요'],
+  ['result', '잠정 신호 취소 결과', '종가 기준으로 취소된 신호'],
+  ['error', '실행 오류', '앱 실행 실패, 시세를 못 받은 종목'],
+];
+
+function prefs() {
+  const out = { ...DEFAULT_PREFS };
+  for (const [k, v] of Object.entries(data?.prefs ?? {})) {
+    if (typeof DEFAULT_PREFS[k] === 'boolean') out[k] = String(v).toLowerCase() === 'true';
+    else if (k in DEFAULT_PREFS) out[k] = v;
+  }
+  return out;
+}
+
+async function savePref(key, value) {
+  const next = { ...prefs(), [key]: value };
+  const before = data.prefs;
+  data.prefs = next; render();
+  try {
+    await api('savePrefs', { prefs: next });
+    storage.set(DATA_KEY, data);
+    errorText = '';
+  } catch (e) {
+    data.prefs = before;
+    errorText = `저장하지 못했어요: ${e.message}`;
+  }
+  render();
+}
+
+const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let subscribed = false;
+
+async function checkSubscription() {
+  if (!pushSupported) return;
+  const reg = await navigator.serviceWorker.ready;
+  subscribed = Notification.permission === 'granted' && !!(await reg.pushManager.getSubscription());
+  render();
+}
+
+const keyBytes = (base64url) => Uint8Array.from(atob(base64url.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function enablePush() {
+  try {
+    if (!data?.vapidPublicKey) throw new Error('PC에서 push-setup을 먼저 실행해 주세요');
+    if ((await Notification.requestPermission()) !== 'granted') throw new Error('알림 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요');
+    const reg = await navigator.serviceWorker.ready;
+    const old = await reg.pushManager.getSubscription();
+    if (old) await old.unsubscribe();
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(data.vapidPublicKey) });
+    await api('subscribe', { subscription: sub.toJSON() });
+    subscribed = true;
+    errorText = '';
+  } catch (e) { errorText = `알림을 켜지 못했어요: ${e.message}`; }
+  render();
+}
+
+async function disconnect() {
+  try {
+    if (pushSupported) {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) { await api('unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    }
+  } finally {
+    storage.remove(KEY); storage.remove(DATA_KEY);
+    data = null; subscribed = false; errorText = '';
+    render();
+  }
+}
+
+async function testNotification() {
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification('MACD 신호 테스트', { body: '이 기기에서 알림이 보여요 · 투자 참고용', icon: 'icon-192.png' });
+}
+
+function toggle(label, on, onclick, disabled) {
+  return h('button', { class: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': label, onclick, disabled });
+}
+
+function timeSelect(key, p) {
+  const hours = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
+  if (!hours.includes(p[key])) hours.push(p[key]);
+  return h('select', { onchange: (e) => savePref(key, e.target.value) },
+    hours.map((t) => h('option', { value: t, selected: t === p[key] }, t)));
+}
+
+function settingsView() {
+  const p = prefs();
+  return [
+    h('header', {}, h('h1', {}, '알림 설정'),
+      h('p', { class: 'sub' }, !pushSupported ? '이 브라우저는 알림을 지원하지 않아요' : subscribed ? '✓ 이 기기에서 알림 받는 중' : '이 기기는 아직 알림을 받지 않아요')),
+    errorText && h('p', { class: 'error', role: 'alert' }, errorText),
+    pushSupported && !subscribed && h('button', { class: 'button primary', onclick: enablePush }, '이 기기에서 알림 받기'),
+    h('div', { class: 'list' }, h('div', { class: 'line' },
+      h('div', {}, h('div', { class: 'title' }, '알림 받기'), h('div', { class: 'small' }, '새 신호가 있을 때만 와요')),
+      toggle('알림 받기', p.master, () => savePref('master', !p.master)))),
+    h('h2', {}, '신호 종류별'),
+    h('div', { class: 'list' }, KINDS.map(([id, title, desc]) => h('div', { class: 'line' },
+      h('div', {}, h('div', { class: 'title' }, title), h('div', { class: 'small' }, desc)),
+      toggle(title, p[id] && p.master, () => savePref(id, !p[id]), !p.master)))),
+    h('h2', {}, '조용한 시간'),
+    h('div', { class: 'list' },
+      h('div', { class: 'line' },
+        h('div', {}, h('div', { class: 'title' }, '소리·진동 없이 받기'), h('div', { class: 'small' }, '보유종목 매도 알림은 이 시간에도 소리로 알려요')),
+        toggle('조용한 시간', p.quiet && p.master, () => savePref('quiet', !p.quiet), !p.master)),
+      h('div', { class: 'times' }, h('label', {}, '시작', timeSelect('quiet_start', p)), h('label', {}, '끝', timeSelect('quiet_end', p)))),
+    subscribed && h('button', { class: 'button', onclick: testNotification }, '이 기기에 테스트 알림 띄우기'),
+    h('button', { class: 'button', onclick: disconnect }, '연결 해제'),
+    h('p', { class: 'small center' }, "모든 알림에 '투자 참고용' 문구가 붙어요 · 자동 주문은 하지 않아요"),
+  ];
+}
+
+// ---------------- 공통 ----------------
+function render() {
+  const connected = !!storage.get(KEY);
+  const page = location.hash === '#settings' ? 'settings' : 'signals';
+  nav.hidden = !connected;
+  for (const a of nav.querySelectorAll('a')) {
+    if (a.hash === `#${page}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  const parts = !connected ? connectView() : page === 'settings' ? settingsView() : signalsView();
+  view.replaceChildren(...parts.filter(Boolean));
+}
+
+window.addEventListener('hashchange', () => { errorText = ''; render(); window.scrollTo(0, 0); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && storage.get(KEY)) refresh(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(checkSubscription);
+data = storage.get(DATA_KEY);
+render();
+if (storage.get(KEY)) refresh();

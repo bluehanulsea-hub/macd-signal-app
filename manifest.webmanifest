@@ -1,0 +1,15 @@
+{
+  "name": "MACD 신호",
+  "short_name": "MACD 신호",
+  "description": "월봉 MACD 신호 알림. 투자 참고용이며 자동 주문은 하지 않습니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F5F7",
+  "theme_color": "#1E3A8A",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

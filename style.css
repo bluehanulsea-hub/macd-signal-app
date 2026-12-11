@@ -1,0 +1,50 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #F4F5F7; color: #15181E; font-family: 'Noto Sans KR', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+main { display: flex; flex-direction: column; gap: 14px; max-width: 520px; margin: 0 auto; padding: 20px 16px 96px; }
+h1 { margin: 0; font-size: 24px; }
+h2 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+p { margin: 0; }
+button, input, select { font-family: inherit; }
+button { cursor: pointer; }
+.sub { font-size: 13px; color: #5B6270; }
+.small { font-size: 12px; color: #5B6270; line-height: 1.45; }
+.center { text-align: center; }
+.accent { font-size: 12px; font-weight: 500; color: #2563EB; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E6E8EC; }
+.notice { padding: 12px 14px; border-radius: 12px; background: #FFF4E0; color: #7A4700; font-size: 13px; line-height: 1.5; }
+.error { padding: 12px 14px; border-radius: 12px; background: #FDECEE; color: #B42330; font-size: 13px; line-height: 1.5; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.name { font-size: 16px; }
+.code { font-size: 12px; color: #5B6270; }
+.badges { display: flex; gap: 4px; flex: none; }
+.badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #F0F1F4; color: #3D434F; }
+.badge.buy { background: #FDECEE; color: #B42330; }
+.badge.sell { background: #E8EFFE; color: #1D4ED8; }
+.badge.prov { background: #FFF4E0; color: #7A4700; }
+.reason { font-size: 13px; color: #3D434F; line-height: 1.45; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; color: #5B6270; }
+.facts b { display: block; font-size: 14px; color: #15181E; }
+.filters { display: flex; gap: 8px; }
+.chip { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14px; font-weight: 500; border: 1px solid #DDE0E6; background: #FFFFFF; color: #3D434F; }
+.chip[aria-pressed="true"] { border-color: #1E3A8A; background: #1E3A8A; color: #FFFFFF; }
+.list { padding: 0 14px; border-radius: 12px; background: #FFFFFF; }
+.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; border-bottom: 1px solid #F0F1F4; padding: 8px 0; }
+.line:last-child { border-bottom: 0; }
+.title { font-size: 14px; font-weight: 500; }
+.switch { flex: none; position: relative; width: 52px; height: 32px; border: 0; border-radius: 16px; padding: 0; background: #C3C8D1; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.switch[aria-checked="true"] { background: #1E3A8A; }
+.switch[aria-checked="true"]::after { left: 23px; }
+.switch:disabled { opacity: .45; }
+.times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-bottom: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #5B6270; }
+input, select { min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid #C9CED8; background: #FFFFFF; font-size: 15px; color: #15181E; }
+.button { min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid #DDE0E6; background: #FFFFFF; font-size: 14px; font-weight: 500; color: #15181E; }
+.button.primary { border-color: #1E3A8A; background: #1E3A8A; color: #FFFFFF; }
+.button:disabled { opacity: .5; }
+nav { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid #E6E8EC; padding: 6px 4px calc(10px + env(safe-area-inset-bottom)); }
+nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; font-size: 11px; color: #5B6270; text-decoration: none; }
+nav a[aria-current="page"] { font-weight: 700; color: #1E3A8A; }
