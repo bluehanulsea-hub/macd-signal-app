@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'macd-shell-v2';
+const CACHE = 'macd-shell-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'charts.js', 'screens.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', (e) => {
 // 화면 파일은 새것을 먼저 받고, 오프라인일 때만 저장본을 쓴다. 시트 데이터 요청(POST)은 건드리지 않는다.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request)
+  e.respondWith(fetch(e.request, { cache: 'no-cache' })   // 브라우저에 남은 옛 파일을 쓰지 않는다
     .then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
       return res;

@@ -52,7 +52,7 @@ function stockView(code) {
     h('button', { class: 'button', onclick: () => { delete charts[code]; render(); } }, '다시 시도'));
   else if (!state.chart) body.push(h('div', { class: 'card' }, h('b', {}, '아직 차트 데이터가 없어요'),
     h('p', { class: 'reason' }, '다음 자동 실행 뒤에 볼 수 있어요. 시세를 받지 못한 종목은 나오지 않아요.')));
-  else body.push(...chartCards(state.chart));
+  else body.push(...chartCards(state.chart, row?.['종목명'] || listed?.name || code));
   const facts = row && [['월말 판정 구간', row['월말 판정 구간']], ['MACD − 시그널 (월봉)', row['MACD−시그널']], ['월봉 국면', row['월봉 국면']],
     ['주봉', row['주봉 상태']], ['권장 비중', row['권장 비중(%)'] && `${row['권장 비중(%)']}%`],
     ['최근 신호', row['신호'] !== '없음' ? `${row['신호']} · ${row['확정여부']}` : '없음']];
@@ -63,7 +63,7 @@ function stockView(code) {
     footer()];
 }
 
-function chartCards(c) {
+function chartCards(c, stock) {
   const bars = c[chartSpan];
   const dates = bars.t.map((d) => d.slice(2));
   const price = [{ label: '종가', values: bars.c, color: '#15181E' }];
@@ -77,16 +77,16 @@ function chartCards(c) {
   const name = { m: '월봉', w: '주봉', d: '일봉' }[chartSpan];
   const recent = bars.t.map((t, i) => [t, numberText(bars.c[i]), numberText(bars.m[i], 1), numberText(bars.s[i], 1)]).slice(-12).reverse();
   return [
-    chips([['m', '월'], ['w', '주'], ['d', '일']], chartSpan, (id) => { chartSpan = id; }),
+    chips([['d', '일'], ['w', '주'], ['m', '월']], chartSpan, (id) => { chartSpan = id; }),
     chartSpan === 'm' && c.m.open && h('p', { class: 'small' }, '마지막 월봉은 진행 중이라 달라질 수 있어요.'),
     h('div', { class: 'card' }, h('h2', {}, `${name} 가격`),
-      lineChart({ dates, series: price, marks, label: `${name} 종가 차트` }),
+      lineChart({ dates, series: price, marks, label: `${name} 종가 차트`, title: `${stock} · ${name} 가격` }),
       h('p', { class: 'small' }, '▲ 매수 · ▼ 매도: 지금 전략(월말 월봉 판정)을 과거에 적용해 다시 계산한 지점이에요. 실제로 보낸 알림과는 다를 수 있어요.')),
     h('div', { class: 'card' }, h('h2', {}, `${name} MACD`),
-      lineChart({ dates, digits: 1, height: 160, label: `${name} MACD 차트`, bars: hist,
+      lineChart({ dates, digits: 1, height: 160, label: `${name} MACD 차트`, title: `${stock} · ${name} MACD`, bars: hist,
         series: [{ label: 'MACD', values: bars.m, color: '#2a78d6' }, { label: '시그널', values: bars.s, color: '#eb6834' }] })),
     chartSpan === 'w' && h('div', { class: 'card' }, h('h2', {}, '주봉 RSI (14)', h('span', { class: 'accent' }, '음영 40~50')),
-      lineChart({ dates, digits: 1, height: 130, range: [0, 100], band: [40, 50], label: '주봉 RSI 차트',
+      lineChart({ dates, digits: 1, height: 130, range: [0, 100], band: [40, 50], label: '주봉 RSI 차트', title: `${stock} · 주봉 RSI`,
         series: [{ label: 'RSI', values: c.w.r, color: '#4a3aa7' }] })),
     dataTable(['날짜', '종가', 'MACD', '시그널'], recent),
   ];

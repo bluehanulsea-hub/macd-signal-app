@@ -14,8 +14,10 @@ const numberText = (v, digits = 0) => v == null ? '-' : v.toLocaleString('ko-KR'
  * dates: 가로축 글자. series: [{label, values, color, dash, width}]. bars: 0 기준 막대 값.
  * marks: [{index, value, kind: 'buy'|'sell'}]. band: [아래, 위] 음영. range: 세로축 고정 [최소, 최대].
  */
-function lineChart({ dates, series, bars, marks = [], band, range, height = 180, digits = 0, label, showLegend = true }) {
-  const W = 480, H = height, L = 4, R = 54, T = 8, B = 20;
+function lineChart(opts) {
+  const { dates, series, bars, marks = [], band, range, height = 180, digits = 0, label, showLegend = true, width = 480, full = false } = opts;
+  const W = width, H = height, L = 4, R = 54, T = 8, B = 20;
+  const font = full ? 12 : 10;
   const n = dates.length;
   const values = [...series.flatMap((s) => s.values), ...(bars || []), ...(bars ? [0] : [])].filter((v) => v != null);
   if (!values.length) return h('p', { class: 'small' }, '표시할 값이 없어요');
@@ -33,7 +35,7 @@ function lineChart({ dates, series, bars, marks = [], band, range, height = 180,
   for (let i = 0; i <= 3; i++) {
     const v = lo + (hi - lo) * (i / 3);
     root.append(svgEl('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#E6E8EC' }));
-    const t = svgEl('text', { x: W - R + 4, y: y(v) + 3, 'font-size': 10, fill: '#5B6270' });
+    const t = svgEl('text', { x: W - R + 4, y: y(v) + 3, 'font-size': font, fill: '#5B6270' });
     t.textContent = numberText(v, digits);
     root.append(t);
   }
@@ -58,8 +60,9 @@ function lineChart({ dates, series, bars, marks = [], band, range, height = 180,
     const pts = up ? `${cx},${cy - 6} ${cx - 5},${cy + 3} ${cx + 5},${cy + 3}` : `${cx},${cy + 6} ${cx - 5},${cy - 3} ${cx + 5},${cy - 3}`;
     root.append(svgEl('polygon', { points: pts, fill: up ? '#B42330' : '#1D4ED8', stroke: '#FFFFFF' }));
   }
-  [0, Math.floor((n - 1) / 2), n - 1].forEach((i, k) => {
-    const t = svgEl('text', { x: x(i), y: H - 6, 'font-size': 10, fill: '#5B6270', 'text-anchor': ['start', 'middle', 'end'][k] });
+  const ticks = W > 600 ? 5 : 3;   // 넓은 화면에는 날짜를 더 보여 준다
+  Array.from({ length: ticks }, (_, k) => Math.round(k * (n - 1) / (ticks - 1))).forEach((i, k) => {
+    const t = svgEl('text', { x: x(i), y: H - 6, 'font-size': font, fill: '#5B6270', 'text-anchor': k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle' });
     t.textContent = dates[i];
     root.append(t);
   });
@@ -85,8 +88,47 @@ function lineChart({ dates, series, bars, marks = [], band, range, height = 180,
   show(n - 1);
 
   const legend = showLegend && series.length > 1 && h('div', { class: 'legend' }, series.map((s) => h('span', {}, legendKey(s), s.label)));
-  return h('figure', {}, legend, readout, root);
+  if (full) return h('figure', {}, legend, readout, root);
+  root.addEventListener('click', () => openFull(opts));   // 누르면 전체 화면 (끌면 값만 보인다)
+  return h('figure', {}, legend, readout, root,
+    h('button', { class: 'expand', onclick: () => openFull(opts) }, '⛶ 크게 보기'));
 }
+
+// ---------------- 전체 화면 차트 ----------------
+let full = null;   // {el, draw}
+
+/** 화면을 덮는 차트. 닫기 버튼·뒤로가기·Esc로 돌아온다. 화면을 돌리면 크기에 맞춰 다시 그린다. */
+function openFull(opts) {
+  if (full) return;
+  const body = h('div', { class: 'full-body' });
+  const close = h('button', { class: 'chip', onclick: () => history.back() }, '닫기 ✕');
+  const el = h('div', { class: 'full', role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title || opts.label },
+    h('div', { class: 'full-head' }, h('b', {}, opts.title || opts.label), close), body);
+  const draw = () => {
+    const make = (height) => lineChart({ ...opts, full: true, showLegend: true, width: Math.max(280, body.clientWidth), height });
+    body.replaceChildren(make(200));
+    const around = body.firstChild.offsetHeight - body.querySelector('svg.chart').getBoundingClientRect().height;   // 범례·값 표시 높이
+    const room = Math.floor(body.clientHeight - around - 4);
+    body.replaceChildren(make(Math.max(160, Math.min(room, Math.round(body.clientWidth * 1.1)))));   // 세로 화면에서 길쭉해지지 않게
+  };
+  full = { el, draw };
+  history.pushState({ chart: true }, '');   // 뒤로가기가 앱을 벗어나지 않고 차트만 닫게
+  document.body.append(el);
+  document.body.classList.add('no-scroll');
+  draw();
+  close.focus();
+}
+
+function closeFull() {
+  if (!full) return;
+  full.el.remove();
+  full = null;
+  document.body.classList.remove('no-scroll');
+}
+
+window.addEventListener('popstate', closeFull);
+window.addEventListener('resize', () => full?.draw());
+window.addEventListener('keydown', (e) => { if (full && e.key === 'Escape') history.back(); });
 
 function legendKey(s) {
   return svgEl('svg', { width: 18, height: 8, 'aria-hidden': 'true' },

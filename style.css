@@ -81,3 +81,11 @@ b.down, .tile b.down { color: #1D4ED8; }
 .bar { position: relative; height: 8px; border-radius: 4px; background: #F0F1F4; }
 .bar .fill { height: 100%; border-radius: 4px; background: #1E3A8A; }
 .bar .mark { position: absolute; top: -3px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: #eb6834; }
+svg.chart { cursor: zoom-in; }
+.expand { align-self: flex-end; min-height: 40px; padding: 0 12px; border: 0; background: none; font-size: 13px; color: #2563EB; }
+body.no-scroll { overflow: hidden; }
+.full { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 8px; background: #FFFFFF;
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+.full-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.full-body { flex: 1; min-height: 0; overflow: auto; }
+.full svg.chart { cursor: crosshair; touch-action: none; }
