@@ -86,6 +86,10 @@ svg.chart { cursor: zoom-in; }
 body.no-scroll { overflow: hidden; }
 .full { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; gap: 8px; background: #FFFFFF;
   padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
-.full-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.full-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.full-head b { margin-right: auto; }
+.full-tabs { display: flex; gap: 6px; }
+@media (orientation: portrait) { .full-tabs { order: 1; flex-basis: 100%; } .full-tabs .chip { flex: 1; } }
+.full-tabs:empty { display: none; }
 .full-body { flex: 1; min-height: 0; overflow: auto; }
 .full svg.chart { cursor: crosshair; touch-action: none; }

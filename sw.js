@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'macd-shell-v3';
+const CACHE = 'macd-shell-v4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'charts.js', 'screens.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', (e) => {

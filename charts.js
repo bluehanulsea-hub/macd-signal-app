@@ -95,35 +95,54 @@ function lineChart(opts) {
 }
 
 // ---------------- 전체 화면 차트 ----------------
-let full = null;   // {el, draw}
+let full = null;   // {el, draw, switched}
 
 /** 화면을 덮는 차트. 닫기 버튼·뒤로가기·Esc로 돌아온다. 화면을 돌리면 크기에 맞춰 다시 그린다. */
 function openFull(opts) {
   if (full) return;
+  let current = opts;   // 전체 화면에서 일·주·월을 바꾸면 이 설정이 바뀐다
   const body = h('div', { class: 'full-body' });
   const close = h('button', { class: 'chip', onclick: () => history.back() }, '닫기 ✕');
-  const el = h('div', { class: 'full', role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title || opts.label },
-    h('div', { class: 'full-head' }, h('b', {}, opts.title || opts.label), close), body);
+  const title = h('b', {});
+  const tabs = h('div', { class: 'full-tabs', role: 'group', 'aria-label': '차트 기간' });
+  const el = h('div', { class: 'full', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'full-head' }, title, tabs, close), body);
+  const head = () => {
+    title.textContent = current.title || current.label;
+    el.setAttribute('aria-label', title.textContent);
+    tabs.replaceChildren(...(current.tabs?.items ?? []).map(([id, text]) => h('button', {
+      class: 'chip', 'aria-pressed': String(current.tabs.current === id),
+      onclick: () => {
+        if (current.tabs.current === id) return;
+        current = current.tabs.pick(id);
+        full.switched = true;
+        head(); draw();
+      },
+    }, text)));
+  };
   const draw = () => {
-    const make = (height) => lineChart({ ...opts, full: true, showLegend: true, width: Math.max(280, body.clientWidth), height });
+    const make = (height) => lineChart({ ...current, full: true, showLegend: true, width: Math.max(280, body.clientWidth), height });
     body.replaceChildren(make(200));
     const around = body.firstChild.offsetHeight - body.querySelector('svg.chart').getBoundingClientRect().height;   // 범례·값 표시 높이
     const room = Math.floor(body.clientHeight - around - 4);
     body.replaceChildren(make(Math.max(160, Math.min(room, Math.round(body.clientWidth * 1.1)))));   // 세로 화면에서 길쭉해지지 않게
   };
-  full = { el, draw };
+  full = { el, draw, switched: false };
   history.pushState({ chart: true }, '');   // 뒤로가기가 앱을 벗어나지 않고 차트만 닫게
   document.body.append(el);
   document.body.classList.add('no-scroll');
+  head();
   draw();
   close.focus();
 }
 
 function closeFull() {
   if (!full) return;
+  const { switched } = full;
   full.el.remove();
   full = null;
   document.body.classList.remove('no-scroll');
+  if (switched) render();   // 닫은 뒤 화면도 마지막에 본 기간으로
 }
 
 window.addEventListener('popstate', closeFull);
