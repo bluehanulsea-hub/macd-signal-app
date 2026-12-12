@@ -67,24 +67,27 @@ const SPAN_TABS = [['d', '일'], ['w', '주'], ['m', '월']];
 const spanName = (span) => ({ m: '월봉', w: '주봉', d: '일봉' })[span];
 const shortDates = (bars) => bars.t.map((d) => d.slice(2));
 
+/** 과거 월말 판정 지점을 그 날짜가 들어가는 봉에 표시. values는 표시를 붙일 선(종가 또는 MACD). */
+function tradeMarks(c, bars, values) {
+  return c.marks.map(([date, kind]) => {
+    const index = date < bars.t[0] ? -1 : bars.t.findIndex((t) => t >= date);
+    return index < 0 || values[index] == null ? null : { index, kind, value: values[index] };
+  }).filter(Boolean);
+}
+
 /** 가격 차트 설정. tabs는 전체 화면에서 일·주·월을 바꿀 때 쓴다. */
 function priceChart(c, span, stock) {
   const bars = c[span], name = spanName(span);
   const series = [{ label: '종가', values: bars.c, color: '#15181E' }];
   if (span === 'd') series.push({ label: 'MA5', values: bars.a, color: '#eb6834', dash: '5 3', width: 1.5 });
-  // 과거 월말 판정 지점을 그 날짜가 들어가는 봉에 표시
-  const marks = c.marks.map(([date, kind]) => {
-    const index = date < bars.t[0] ? -1 : bars.t.findIndex((t) => t >= date);
-    return index < 0 ? null : { index, kind, value: bars.c[index] };
-  }).filter(Boolean);
-  return { dates: shortDates(bars), series, marks, label: `${name} 종가 차트`, title: `${stock} · ${name} 가격`,
+  return { dates: shortDates(bars), series, marks: tradeMarks(c, bars, bars.c), label: `${name} 종가 차트`, title: `${stock} · ${name} 가격`,
     tabs: { items: SPAN_TABS, current: span, pick: (id) => { chartSpan = id; return priceChart(c, id, stock); } } };
 }
 
 function macdChart(c, span, stock) {
   const bars = c[span], name = spanName(span);
   const hist = bars.m.map((v, i) => v == null || bars.s[i] == null ? null : v - bars.s[i]);
-  return { dates: shortDates(bars), digits: 1, height: 160, bars: hist, label: `${name} MACD 차트`, title: `${stock} · ${name} MACD`,
+  return { dates: shortDates(bars), digits: 1, height: 160, bars: hist, marks: tradeMarks(c, bars, bars.m), label: `${name} MACD 차트`, title: `${stock} · ${name} MACD`,
     series: [{ label: 'MACD', values: bars.m, color: '#2a78d6' }, { label: '시그널', values: bars.s, color: '#eb6834' }],
     tabs: { items: SPAN_TABS, current: span, pick: (id) => { chartSpan = id; return macdChart(c, id, stock); } } };
 }
@@ -98,7 +101,8 @@ function chartCards(c, stock) {
     h('div', { class: 'card' }, h('h2', {}, `${name} 가격`),
       lineChart(priceChart(c, chartSpan, stock)),
       h('p', { class: 'small' }, '▲ 매수 · ▼ 매도: 지금 전략(월말 월봉 판정)을 과거에 적용해 다시 계산한 지점이에요. 실제로 보낸 알림과는 다를 수 있어요.')),
-    h('div', { class: 'card' }, h('h2', {}, `${name} MACD`), lineChart(macdChart(c, chartSpan, stock))),
+    h('div', { class: 'card' }, h('h2', {}, `${name} MACD`), lineChart(macdChart(c, chartSpan, stock)),
+      h('p', { class: 'small' }, '▲▼는 위 가격 차트와 같은 날짜(월말 월봉 판정)예요. 이 차트의 두 선이 만나는 곳과는 다를 수 있어요.')),
     chartSpan === 'w' && h('div', { class: 'card' }, h('h2', {}, '주봉 RSI (14)', h('span', { class: 'accent' }, '음영 40~50')),
       lineChart({ dates: shortDates(c.w), digits: 1, height: 130, range: [0, 100], band: [40, 50], label: '주봉 RSI 차트',
         title: `${stock} · 주봉 RSI`, series: [{ label: 'RSI', values: c.w.r, color: '#4a3aa7' }] })),

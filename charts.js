@@ -56,7 +56,8 @@ function lineChart(opts) {
     root.append(svgEl('path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.width || 2, 'stroke-dasharray': s.dash, 'stroke-linejoin': 'round' }));
   }
   for (const m of marks) {
-    const cx = x(m.index), up = m.kind === 'buy', cy = y(m.value) + (up ? 10 : -10);
+    const cx = x(m.index), up = m.kind === 'buy';
+    const cy = Math.max(T, Math.min(H - B - 4, y(m.value) + (up ? 10 : -10)));   // 차트 밖으로 잘리지 않게
     const pts = up ? `${cx},${cy - 6} ${cx - 5},${cy + 3} ${cx + 5},${cy + 3}` : `${cx},${cy + 6} ${cx - 5},${cy - 3} ${cx + 5},${cy - 3}`;
     root.append(svgEl('polygon', { points: pts, fill: up ? '#B42330' : '#1D4ED8', stroke: '#FFFFFF' }));
   }
