@@ -141,6 +141,8 @@ function signalsView() {
       h('div', { class: 'badges' }, h('a', { class: 'chip', href: '#history' }, '이력'),
         h('button', { class: 'chip', onclick: refresh, disabled: busy }, busy ? '불러오는 중' : '새로고침'))),
     errorText && h('p', { class: 'error', role: 'alert' }, errorText),
+    data?.paper?.rule && data.paper.rule !== 'A' && h('p', { class: 'notice' }, h('b', {}, `실제 알림 규칙: ${data.paper.rule_name}`),
+      ' · 아래 A 신호는 참고용이에요. 목표 비중은 ', h('a', { href: '#paper' }, '시험 화면'), '에서 보세요.'),
     signals.some(isProv) && h('p', { class: 'notice' }, h('b', {}, '잠정'), ' 신호는 월말 장중 가격 기준이에요. 다음 거래일 아침에 종가로 확정 또는 취소돼요.'),
     signals.length > 0 && h('div', { class: 'filters', role: 'group', 'aria-label': '신호 필터' },
       [['all', '전체'], ['buy', '매수'], ['sell', '매도'], ['prov', '잠정']].map(([id, label]) =>
@@ -156,7 +158,7 @@ function signalsView() {
 }
 
 // ---------------- 설정 화면 ----------------
-const DEFAULT_PREFS = { master: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
+const DEFAULT_PREFS = { master: true, paper: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
 const KINDS = [
   ['exit', '보유종목 매도', '전량 매도 신호 · 맨 먼저 보내요'],
   ['newbuy', '매수 신호', '월말 판정에서 새로 매수 구간이 된 종목'],
@@ -164,6 +166,7 @@ const KINDS = [
   ['prov', '월말 장중 잠정 신호', '끄면 다음 거래일에 확정된 신호만 받아요'],
   ['result', '잠정 신호 취소 결과', '종가 기준으로 취소된 신호'],
   ['error', '실행 오류', '앱 실행 실패, 시세를 못 받은 종목'],
+  ['paper', '[시험] 월간 요약', '시험 장부의 월말 판정 결과 · 매매 알림이 아니에요'],
 ];
 
 function prefs() {
@@ -273,12 +276,13 @@ function settingsView() {
 }
 
 // ---------------- 공통 ----------------
-const PAGES = { signals: signalsView, settings: settingsView, history: historyView, portfolio: portfolioView, watch: watchView, backtest: backtestView };
+const PAGES = { signals: signalsView, settings: settingsView, history: historyView, portfolio: portfolioView, watch: watchView, backtest: backtestView, paper: paperView };
 
 /** 시트에서 따로 받아 둔 것(차트·백테스트)은 새로고침하면 다시 받는다. */
 function forgetLoaded() {
   for (const code of Object.keys(charts)) delete charts[code];
   backtest = null;
+  paper = null;
 }
 
 function render() {
