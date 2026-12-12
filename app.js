@@ -40,7 +40,8 @@ async function api(action, extra = {}, conn = storage.get(KEY)) {
   const res = await fetch(conn.url, { method: 'POST', body: JSON.stringify({ token: conn.token, action, ...extra }) });
   if (!res.ok) throw new Error(`서버 응답 오류 (${res.status})`);
   const body = await res.json();
-  if (!body.ok) throw new Error(body.error === 'unauthorized' ? '앱 비밀번호가 맞지 않아요' : body.error);
+  if (!body.ok) throw new Error(body.error === 'unauthorized' ? '앱 비밀번호가 맞지 않아요'
+    : body.error === '알 수 없는 요청' ? 'Apps Script를 새 버전으로 다시 배포해 주세요' : body.error);
   return body;
 }
 
@@ -49,6 +50,7 @@ async function refresh() {
   try {
     data = await api('read');
     storage.set(DATA_KEY, data);
+    forgetLoaded();
     errorText = '';
   } catch (e) {
     errorText = `새로 불러오지 못했어요: ${e.message}`;
@@ -96,7 +98,7 @@ function signalCard(r) {
   const date = (r['확정여부'].match(/\((.*)\)/) || [])[1] || '';
   return h('article', { class: 'card' },
     h('div', { class: 'row' },
-      h('div', {}, h('b', { class: 'name' }, r['종목명'] || r['종목코드']), ' ', h('span', { class: 'code' }, r['종목코드'])),
+      h('div', {}, h('b', { class: 'name' }, stockLink(r['종목코드'], r['종목명'])), ' ', h('span', { class: 'code' }, r['종목코드'])),
       h('div', { class: 'badges' },
         status === '잠정' && badge('잠정', 'prov'),
         status === '취소' && badge('취소', ''),
@@ -118,7 +120,7 @@ function holdingsSummary(rows) {
     h('h2', {}, '보유종목 지금 구간', h('span', { class: 'accent' }, `현금 구간 ${cash} / ${held.length}`)),
     h('p', { class: 'small' }, '월말까지 현금 구간이면 매도 신호가 나와요. 지금은 참고용이에요.'),
     h('div', { class: 'list' }, held.map((r) => h('div', { class: 'line' },
-      h('div', {}, h('div', { class: 'title' }, r['종목명'] || r['종목코드']), h('div', { class: 'small' }, r['종목코드'])),
+      h('div', {}, h('div', { class: 'title' }, stockLink(r['종목코드'], r['종목명'])), h('div', { class: 'small' }, r['종목코드'])),
       badge(r['월말 판정 구간'] || r['상태'], r['월말 판정 구간'] === '보유 구간' ? 'buy' : r['월말 판정 구간'] ? 'sell' : '')))));
 }
 
@@ -136,7 +138,8 @@ function signalsView() {
     h('header', { class: 'header' },
       h('div', {}, h('h1', {}, '오늘의 신호'),
         h('p', { class: 'sub' }, data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요')),
-      h('button', { class: 'chip', onclick: refresh, disabled: busy }, busy ? '불러오는 중' : '새로고침')),
+      h('div', { class: 'badges' }, h('a', { class: 'chip', href: '#history' }, '이력'),
+        h('button', { class: 'chip', onclick: refresh, disabled: busy }, busy ? '불러오는 중' : '새로고침'))),
     errorText && h('p', { class: 'error', role: 'alert' }, errorText),
     signals.some(isProv) && h('p', { class: 'notice' }, h('b', {}, '잠정'), ' 신호는 월말 장중 가격 기준이에요. 다음 거래일 아침에 종가로 확정 또는 취소돼요.'),
     signals.length > 0 && h('div', { class: 'filters', role: 'group', 'aria-label': '신호 필터' },
@@ -222,7 +225,7 @@ async function disconnect() {
     }
   } finally {
     storage.remove(KEY); storage.remove(DATA_KEY);
-    data = null; subscribed = false; errorText = '';
+    data = null; subscribed = false; errorText = ''; watchRemoved = null; forgetLoaded();
     render();
   }
 }
@@ -270,18 +273,29 @@ function settingsView() {
 }
 
 // ---------------- 공통 ----------------
+const PAGES = { signals: signalsView, settings: settingsView, history: historyView, portfolio: portfolioView, watch: watchView, backtest: backtestView };
+
+/** 시트에서 따로 받아 둔 것(차트·백테스트)은 새로고침하면 다시 받는다. */
+function forgetLoaded() {
+  for (const code of Object.keys(charts)) delete charts[code];
+  backtest = null;
+}
+
 function render() {
   const connected = !!storage.get(KEY);
-  const page = location.hash === '#settings' ? 'settings' : 'signals';
+  const [page, code] = location.hash.slice(1).split('/');
   nav.hidden = !connected;
+  const tab = page !== 'history' && Object.hasOwn(PAGES, page) ? page : 'signals';
   for (const a of nav.querySelectorAll('a')) {
-    if (a.hash === `#${page}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.hash === `#${tab}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  const parts = !connected ? connectView() : page === 'settings' ? settingsView() : signalsView();
+  const parts = !connected ? connectView()
+    : page === 'stock' && /^\d[0-9A-Z]{5}$/.test(code) ? stockView(code)
+    : (Object.hasOwn(PAGES, page) ? PAGES[page] : signalsView)();
   view.replaceChildren(...parts.filter(Boolean));
 }
 
-window.addEventListener('hashchange', () => { errorText = ''; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { errorText = ''; watchAsk = ''; render(); window.scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && storage.get(KEY)) refresh(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(checkSubscription);
 data = storage.get(DATA_KEY);
