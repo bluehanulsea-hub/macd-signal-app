@@ -24,6 +24,7 @@ function paperView() {
   if (!p?.meta || p.meta.status !== '진행') {
     return [top, h('div', { class: 'card' }, h('b', {}, p?.meta ? '첫 판정을 기다리고 있어요' : '아직 기록이 없어요'),
       h('p', { class: 'reason' }, p?.meta ? `첫 판정일은 ${p.meta.first_judge}이에요. 확정 종가가 나온 뒤 장부가 시작돼요.`
+        + (p.meta.top_n ? ` 대상은 거래대금 상위 ${p.meta.top_n}종목이에요.` : '')
         : '다음 자동 실행 뒤에 볼 수 있어요.')), footer()];
   }
   const m = p.meta;
@@ -53,7 +54,7 @@ function paperView() {
     h('div', { class: 'card scroll' }, h('h2', {}, '장부별 성과', h('span', { class: 'accent' }, `${m.asof} 종가`)),
       table(['장부', '누적', '이번 달', '최대낙폭', '최악의 달'],
         p.ledgers.map((l) => [l.name, pct(l.cum), pct(l.this_month), pct(l.mdd), pct(l.worst_month)])),
-      h('p', { class: 'small' }, `첫 판정 ${m.first_judge} · 최근 판정 ${m.judged} · 종목 ${m.count}개`)),
+      h('p', { class: 'small' }, `첫 판정 ${m.first_judge} · 최근 판정 ${m.judged} · 종목 ${m.count}개${m.top_n ? ` (거래대금 상위 ${m.top_n})` : ''}`)),
     h('div', { class: 'card' }, h('h2', {}, '누적 수익률 (%)'),
       h('div', { class: 'filters', role: 'group', 'aria-label': '장부 표시' }, series.map(toggle)),
       visible.length ? lineChart({ dates: p.curve.t, series: visible, digits: 2, height: 220, showLegend: false, label: '장부별 누적 수익률' })
