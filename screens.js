@@ -6,6 +6,7 @@ let chartSpan = 'd';
 let historyFilter = 'all';
 let historyCode = '';
 let portfolioSort = 'gap';
+let portfolioFilter = 'all';   // all | hold | cash (화면을 나가면 초기화해도 된다)
 let watchDraft = { code: '', name: '', memo: '' };
 let watchAsk = '';          // 삭제를 확인 중인 코드
 let watchRemoved = null;    // 되돌리기용
@@ -162,16 +163,17 @@ function portfolioView() {
     return { r, close, avg, quantity, actual, recommended, profit: close && avg ? (close / avg - 1) * 100 : null,
       gap: actual != null && recommended != null ? actual - recommended : null };
   });
-  const priced = held.filter((x) => x.close && x.avg && x.quantity);
-  const cost = priced.reduce((a, x) => a + x.avg * x.quantity, 0);
-  const total = cost ? (priced.reduce((a, x) => a + x.close * x.quantity, 0) / cost - 1) * 100 : null;
+  const inZone = (x, zone) => x.r['월말 판정 구간'] === zone;   // 카드의 구간 배지와 같은 기준
+  const counts = { all: held.length, hold: held.filter((x) => inZone(x, '보유 구간')).length, cash: held.filter((x) => inZone(x, '현금 구간')).length };
+  const zoneOf = { hold: '보유 구간', cash: '현금 구간' };
+  if (portfolioFilter !== 'all' && portfolioSort === 'zone') portfolioSort = 'gap';   // 구간을 고르면 '현금 구간 먼저'는 의미가 없다
   const zoneOrder = { '현금 구간': 0, '보유 구간': 1 };
   const sorts = {
     gap: (a, b) => Math.abs(b.gap ?? -1) - Math.abs(a.gap ?? -1),
     profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9),
     zone: (a, b) => (zoneOrder[a.r['월말 판정 구간']] ?? 2) - (zoneOrder[b.r['월말 판정 구간']] ?? 2),
   };
-  held.sort(sorts[portfolioSort]);
+  const shown = (portfolioFilter === 'all' ? held : held.filter((x) => inZone(x, zoneOf[portfolioFilter]))).sort(sorts[portfolioSort]);
   const clamp = (v) => `${Math.max(0, Math.min(100, v ?? 0))}%`;
   const bar = (actual, recommended) => {
     const fill = h('div', { class: 'fill' }), mark = h('div', { class: 'mark' });
@@ -180,18 +182,19 @@ function portfolioView() {
     mark.hidden = recommended == null;
     return h('div', { class: 'bar', 'aria-hidden': 'true' }, fill, mark);
   };
-  const tile = (name, value, cls) => h('div', { class: 'tile' }, h('span', {}, name), h('b', { class: cls }, value));
+  const filterTile = (id, name) => h('button', { class: 'tile pick', 'aria-pressed': String(portfolioFilter === id),
+    onclick: () => { portfolioFilter = id; render(); } }, h('span', {}, name), h('b', {}, `${counts[id]}종목`));
   const percent = (v) => v == null ? '-' : `${v}%`;
   return [
     h('header', {}, h('h1', {}, '포트폴리오'),
       h('p', { class: 'sub' }, `보유종목 ${held.length}개 · ${data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요'}`)),
     errorBox(), oldScript(),
     h('div', { class: 'tiles three' },
-      tile('평가 수익률', signed(total), tone(total)),
-      tile('권장과 차이', `${held.filter((x) => Math.abs(x.gap ?? 0) >= 1).length}종목`),
-      tile('현금 구간', `${held.filter((x) => x.r['월말 판정 구간'] === '현금 구간').length}종목`)),
-    chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ['zone', '현금 구간 먼저']], portfolioSort, (id) => { portfolioSort = id; }),
-    h('div', { class: 'stack' }, held.map((x) => h('article', { class: 'card' },
+      filterTile('all', '전체'), filterTile('hold', '보유 구간'), filterTile('cash', '현금 구간')),
+    chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ...(portfolioFilter === 'all' ? [['zone', '현금 구간 먼저']] : [])],
+      portfolioSort, (id) => { portfolioSort = id; }),
+    shown.length === 0 && h('p', { class: 'small' }, '이 구간에 해당하는 종목이 없어요'),
+    h('div', { class: 'stack' }, shown.map((x) => h('article', { class: 'card' },
       h('div', { class: 'row' },
         h('div', {}, h('b', { class: 'name' }, stockLink(x.r['종목코드'], x.r['종목명'])), ' ', h('span', { class: 'code' }, x.r['종목코드'])),
         zoneBadge(x.r)),
