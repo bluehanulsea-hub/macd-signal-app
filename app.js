@@ -158,7 +158,7 @@ function signalsView() {
 }
 
 // ---------------- 설정 화면 ----------------
-const DEFAULT_PREFS = { master: true, paper: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
+const DEFAULT_PREFS = { master: true, paper: true, inflect_month: true, inflect_week: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
 const KINDS = [
   ['exit', '보유종목 매도', '전량 매도 신호 · 맨 먼저 보내요'],
   ['newbuy', '매수 신호', '월말 판정에서 새로 매수 구간이 된 종목'],
@@ -166,6 +166,8 @@ const KINDS = [
   ['prov', '월말 장중 잠정 신호', '끄면 다음 거래일에 확정된 신호만 받아요'],
   ['result', '잠정 신호 취소 결과', '종가 기준으로 취소된 신호'],
   ['error', '실행 오류', '앱 실행 실패, 시세를 못 받은 종목'],
+  ['inflect_month', '월봉 변곡 알림', '월봉 MACD 히스토그램의 방향이 바뀐 달 · 매매 신호가 아니에요'],
+  ['inflect_week', '주봉 변곡 알림', '주봉 MACD 히스토그램의 방향이 바뀐 주 · 매매 신호가 아니에요'],
   ['paper', '[시험] 월간 요약', '시험 장부의 월말 판정 결과 · 매매 알림이 아니에요'],
 ];
 
