@@ -5,7 +5,7 @@ const charts = {};          // code -> {loading, chart, updated, error}
 let chartSpan = 'd';
 let historyFilter = 'all';
 let historyCode = '';
-let portfolioSort = 'gap';
+let portfolioSort = 'name';   // name(가나다순) | gap | profit
 let portfolioFilter = 'all';   // all | hold | cash (화면을 나가면 초기화해도 된다)
 let watchDraft = { code: '', name: '', memo: '' };
 let watchAsk = '';          // 삭제를 확인 중인 코드
@@ -166,12 +166,10 @@ function portfolioView() {
   const inZone = (x, zone) => x.r['월말 판정 구간'] === zone;   // 카드의 구간 배지와 같은 기준
   const counts = { all: held.length, hold: held.filter((x) => inZone(x, '보유 구간')).length, cash: held.filter((x) => inZone(x, '현금 구간')).length };
   const zoneOf = { hold: '보유 구간', cash: '현금 구간' };
-  if (portfolioFilter !== 'all' && portfolioSort === 'zone') portfolioSort = 'gap';   // 구간을 고르면 '현금 구간 먼저'는 의미가 없다
-  const zoneOrder = { '현금 구간': 0, '보유 구간': 1 };
   const sorts = {
     gap: (a, b) => Math.abs(b.gap ?? -1) - Math.abs(a.gap ?? -1),
     profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9),
-    zone: (a, b) => (zoneOrder[a.r['월말 판정 구간']] ?? 2) - (zoneOrder[b.r['월말 판정 구간']] ?? 2),
+    name: (a, b) => (a.r['종목명'] || a.r['종목코드']).localeCompare(b.r['종목명'] || b.r['종목코드'], 'ko'),
   };
   const shown = (portfolioFilter === 'all' ? held : held.filter((x) => inZone(x, zoneOf[portfolioFilter]))).sort(sorts[portfolioSort]);
   const clamp = (v) => `${Math.max(0, Math.min(100, v ?? 0))}%`;
@@ -191,7 +189,7 @@ function portfolioView() {
     errorBox(), oldScript(),
     h('div', { class: 'tiles three' },
       filterTile('all', '전체'), filterTile('hold', '보유 구간'), filterTile('cash', '현금 구간')),
-    chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ...(portfolioFilter === 'all' ? [['zone', '현금 구간 먼저']] : [])],
+    chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ['name', '가나다순']],
       portfolioSort, (id) => { portfolioSort = id; }),
     shown.length === 0 && h('p', { class: 'small' }, '이 구간에 해당하는 종목이 없어요'),
     h('div', { class: 'stack' }, shown.map((x) => h('article', { class: 'card' },
