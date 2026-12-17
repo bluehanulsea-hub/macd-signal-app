@@ -6,7 +6,8 @@ let chartSpan = 'd';
 let historyFilter = 'all';
 let historyCode = '';
 let portfolioSort = 'name';   // name(가나다순) | gap | profit
-let portfolioFilter = 'all';   // all | hold | cash (화면을 나가면 초기화해도 된다)
+let portfolioSource = 'all';   // all | held | watch (출처: 보유종목 탭 / 관심종목 탭)
+let portfolioFilter = 'all';   // all | hold | cash (구간)
 let watchDraft = { code: '', name: '', memo: '' };
 let watchAsk = '';          // 삭제를 확인 중인 코드
 let watchRemoved = null;    // 되돌리기용
@@ -157,7 +158,7 @@ function historyView() {
 
 // ---------------- 수동 실행 결과 (포트폴리오 맨 위 카드 4개) ----------------
 const MANUAL_GROUPS = [['상승', '월', '상승 변곡(월)'], ['상승', '주', '상승 변곡(주)'], ['하락', '월', '하락 변곡(월)'], ['하락', '주', '하락 변곡(주)']];
-let portfolioManual = null;    // 선택된 수동 실행 카드 ('상승-월' …). 있으면 기존 전체/보유/현금 필터보다 우선한다
+let portfolioManual = null;    // 선택된 수동 실행 카드 ('상승-월' …). 출처·구간 선택과 함께(AND) 적용된다
 
 const manualId = (direction, freq) => `${direction}-${freq}`;
 const manualCodes = (direction, freq) => new Set((data?.manual?.items ?? [])
@@ -180,25 +181,32 @@ function manualSection() {
 
 // ---------------- 포트폴리오 ----------------
 function portfolioView() {
+  // 신호 탭의 모든 행: 구분(보유/관심)은 시트의 보유종목·관심종목 탭 기준, 권장 비중·구간은 신호 계산 결과
   const everyone = signalRows().map((r) => {
     const close = toNumber(r['종가']), avg = toNumber(r['평균단가']), quantity = toNumber(r['수량']);
     const actual = toNumber(r['실제 비중(%)']), recommended = toNumber(r['권장 비중(%)']);
-    return { r, close, avg, quantity, actual, recommended, profit: close && avg ? (close / avg - 1) * 100 : null,
+    return { r, held: r['구분'] === '보유', close, avg, quantity, actual, recommended, profit: close && avg ? (close / avg - 1) * 100 : null,
       gap: actual != null && recommended != null ? actual - recommended : null };
   });
-  const held = everyone.filter((x) => x.r['구분'] === '보유');
   const inZone = (x, zone) => x.r['월말 판정 구간'] === zone;   // 카드의 구간 배지와 같은 기준
-  const counts = { all: held.length, hold: held.filter((x) => inZone(x, '보유 구간')).length, cash: held.filter((x) => inZone(x, '현금 구간')).length };
+  const bySource = { all: everyone, held: everyone.filter((x) => x.held), watch: everyone.filter((x) => !x.held) };
+  const pool = bySource[portfolioSource];                          // 출처 카드에서 고른 출처
+  const counts = { all: pool.length, hold: pool.filter((x) => inZone(x, '보유 구간')).length, cash: pool.filter((x) => inZone(x, '현금 구간')).length };
   const zoneOf = { hold: '보유 구간', cash: '현금 구간' };
-  const sorts = {
-    gap: (a, b) => Math.abs(b.gap ?? -1) - Math.abs(a.gap ?? -1),
-    profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9),
-    name: (a, b) => (a.r['종목명'] || a.r['종목코드']).localeCompare(b.r['종목명'] || b.r['종목코드'], 'ko'),
+  // 값이 없는 종목(관심종목의 수익률·비중 차이 등)은 정렬에서 맨 뒤로, 같은 값은 가나다순
+  const nameOf = (x) => x.r['종목명'] || x.r['종목코드'];
+  const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko');
+  const byValue = (get, desc) => (a, b) => {
+    const x = get(a), y = get(b);
+    if (x == null || y == null) return x == null && y == null ? byName(a, b) : x == null ? 1 : -1;
+    return (desc ? y - x : x - y) || byName(a, b);
   };
+  const sorts = { gap: byValue((x) => x.gap == null ? null : Math.abs(x.gap), true), profit: byValue((x) => x.profit, true), name: byName };
   if (portfolioManual && !data?.manual?.items?.length) portfolioManual = null;   // 결과가 바뀌어 없어졌으면 선택을 푼다
-  const manualPick = portfolioManual && manualCodes(...portfolioManual.split('-'));   // 선택된 수동 실행 카드의 종목 (보유·관심 모두)
-  const shown = (manualPick ? everyone.filter((x) => manualPick.has(x.r['종목코드']))
-    : portfolioFilter === 'all' ? held : held.filter((x) => inZone(x, zoneOf[portfolioFilter]))).sort(sorts[portfolioSort]);
+  const manualPick = portfolioManual && manualCodes(...portfolioManual.split('-'));   // 선택된 수동 실행 카드의 종목
+  // 출처 + 구간 + 변곡 선택을 모두 만족하는 종목 (AND)
+  const shown = pool.filter((x) => portfolioFilter === 'all' || inZone(x, zoneOf[portfolioFilter]))
+    .filter((x) => !manualPick || manualPick.has(x.r['종목코드'])).sort(sorts[portfolioSort]);
   const clamp = (v) => `${Math.max(0, Math.min(100, v ?? 0))}%`;
   const bar = (actual, recommended) => {
     const fill = h('div', { class: 'fill' }), mark = h('div', { class: 'mark' });
@@ -207,29 +215,33 @@ function portfolioView() {
     mark.hidden = recommended == null;
     return h('div', { class: 'bar', 'aria-hidden': 'true' }, fill, mark);
   };
-  const filterTile = (id, name) => h('button', { class: 'tile pick', 'aria-pressed': String(!portfolioManual && portfolioFilter === id),
-    onclick: () => { portfolioFilter = id; portfolioManual = null; render(); } }, h('span', {}, name), h('b', {}, `${counts[id]}종목`));
+  // 선택된 카드를 다시 누르면 '전체'로 돌아간다
+  const sourceTile = (id, name) => h('button', { class: 'tile pick source', 'aria-pressed': String(portfolioSource === id),
+    onclick: () => { portfolioSource = portfolioSource === id ? 'all' : id; render(); } }, h('span', {}, name), h('b', {}, `${bySource[id].length}종목`));
+  const zoneTile = (id, name) => h('button', { class: 'tile pick', 'aria-pressed': String(portfolioFilter === id),
+    onclick: () => { portfolioFilter = portfolioFilter === id ? 'all' : id; render(); } }, h('span', {}, name), h('b', {}, `${counts[id]}종목`));
   const percent = (v) => v == null ? '-' : `${v}%`;
   return [
     h('header', {}, h('h1', {}, '포트폴리오'),
-      h('p', { class: 'sub' }, `보유종목 ${held.length}개 · ${data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요'}`)),
+      h('p', { class: 'sub' }, `보유종목 ${bySource.held.length}개 · 관심종목 ${bySource.watch.length}개 · ${data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요'}`)),
     errorBox(), oldScript(),
     ...manualSection(),
-    h('div', { class: 'tiles three' },
-      filterTile('all', '전체'), filterTile('hold', '보유 구간'), filterTile('cash', '현금 구간')),
+    h('div', { class: 'tiles three' }, sourceTile('all', '전체'), sourceTile('held', '보유종목'), sourceTile('watch', '관심종목')),
+    h('div', { class: 'tiles three' }, zoneTile('all', '전체'), zoneTile('hold', '보유 구간'), zoneTile('cash', '현금 구간')),
     chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ['name', '가나다순']],
       portfolioSort, (id) => { portfolioSort = id; }),
-    shown.length === 0 && h('p', { class: 'small' }, manualPick ? '선택한 변곡 종목이 신호 목록에 없어요' : '이 구간에 해당하는 종목이 없어요'),
+    shown.length === 0 && h('p', { class: 'small' }, '선택한 조건에 해당하는 종목이 없어요'),
     h('div', { class: 'stack' }, shown.map((x) => h('article', { class: 'card' },
       h('div', { class: 'row' },
-        h('div', {}, h('b', { class: 'name' }, stockLink(x.r['종목코드'], x.r['종목명'])), ' ', h('span', { class: 'code' }, x.r['종목코드'])),
+        h('div', {}, h('b', { class: 'name' }, stockLink(x.r['종목코드'], x.r['종목명'])), ' ', h('span', { class: 'code' }, x.r['종목코드']), ' ',
+          h('span', { class: `source-tag ${x.held ? 'held' : 'watch'}` }, x.held ? '보유종목' : '관심종목')),
         zoneBadge(x.r)),
       h('div', { class: 'facts' },
         h('div', {}, '수익률', h('b', { class: tone(x.profit) }, signed(x.profit))),
         h('div', {}, '실제 비중', h('b', {}, percent(x.actual))),
         h('div', {}, '권장 비중', h('b', {}, percent(x.recommended)))),
       bar(x.actual, x.recommended)))),
-    h('p', { class: 'small' }, '막대는 시트의 실제 비중, 주황 세로선은 앱 권장 비중이에요. 비중 칸이 비어 있으면 최대 비중으로 봐요. 지금 전략은 손절 기준가가 없어요.'),
+    h('p', { class: 'small' }, '막대는 시트의 실제 비중, 주황 세로선은 앱 권장 비중이에요. 관심종목은 실제 비중과 수익률이 없어 "-"로 보여요. 비중 칸이 비어 있으면 최대 비중으로 봐요. 지금 전략은 손절 기준가가 없어요.'),
     footer()];
 }
 

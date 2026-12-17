@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'macd-shell-v15';
+const CACHE = 'macd-shell-v16';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'charts.js', 'screens.js', 'paper.js', 'manifest.webmanifest', 'icon-192.png', 'icon-up.png', 'icon-down.png',
   'badge-up.png', 'badge-down.png', 'badge-chart.png'];
 
