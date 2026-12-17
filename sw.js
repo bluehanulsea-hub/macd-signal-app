@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'macd-shell-v13';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'charts.js', 'screens.js', 'paper.js', 'manifest.webmanifest', 'icon-192.png'];
+const CACHE = 'macd-shell-v14';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'charts.js', 'screens.js', 'paper.js', 'manifest.webmanifest', 'icon-192.png', 'icon-up.png', 'icon-down.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,13 +26,16 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data.json(); } catch { /* 내용 없는 푸시 */ }
-  e.waitUntil(self.registration.showNotification(m.title || 'MACD 신호', {
+  // 제목·본문·tag·icon은 알림 데이터를 그대로 쓴다. icon은 앱 폴더의 png 파일 이름만 받는다 (다른 주소는 무시).
+  const icon = /^[\w-]+\.png$/.test(m.icon || '') ? m.icon : 'icon-192.png';
+  const options = {
     body: m.body || '눌러서 확인하세요 · 투자 참고용',
-    tag: m.tag || undefined,
     silent: !!m.silent,
-    icon: 'icon-192.png',
+    icon,
     badge: 'icon-192.png',
-  }));
+  };
+  if (m.tag) { options.tag = m.tag; options.renotify = !m.silent; }   // 같은 tag는 갱신하되, 소리 알림이면 다시 알린다
+  e.waitUntil(self.registration.showNotification(m.title || 'MACD 신호', options));
 });
 
 self.addEventListener('notificationclick', (e) => {

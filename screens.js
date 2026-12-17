@@ -173,7 +173,8 @@ function manualSection() {
     const id = manualId(direction, freq), n = manualCodes(direction, freq).size;
     return h('button', { class: `tile pick ${direction === '상승' ? 'up' : 'down'}`, 'aria-pressed': String(portfolioManual === id),
       disabled: n === 0, onclick: () => { portfolioManual = portfolioManual === id ? null : id; render(); } },
-    h('span', {}, title), h('b', {}, `${n}종목`));
+    h('span', { class: 'tile-title' }, h('img', { class: 'tile-icon', src: direction === '상승' ? 'icon-up.png' : 'icon-down.png', alt: '', width: '20', height: '20' }), title),
+    h('b', {}, `${n}종목`));
   })), m.memo && h('p', { class: 'small' }, m.memo)];
 }
 
