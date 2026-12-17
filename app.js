@@ -8,6 +8,8 @@ let data = null;
 let filter = 'all';
 let errorText = '';
 let busy = false;
+// "지금 실행": idle | sending | waiting | done | failed. 화면을 나가도 요청은 계속되고, 결과는 포트폴리오 카드에 남는다.
+let manualRun = { phase: 'idle', id: '', text: '' };
 
 const storage = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -157,6 +159,39 @@ function signalsView() {
   ];
 }
 
+// ---------------- 지금 실행 ----------------
+const MANUAL_POLL_MS = 8000;
+const MANUAL_TIMEOUT_MS = 10 * 60 * 1000;
+
+function manualSummary(result) {
+  if (result.status === '실패') return { phase: 'failed', text: `실패: ${result.memo || '원인을 알 수 없어요'}` };
+  if (!result.items.length) return { phase: 'done', text: '해당 종목 없음' };
+  return { phase: 'done', text: `알림 ${result.alerts}건 · 변곡 ${result.items.length}건 (포트폴리오 화면에서 확인)` };
+}
+
+async function runNow() {
+  if (manualRun.phase === 'sending' || manualRun.phase === 'waiting') return;
+  manualRun = { phase: 'sending', id: '', text: '실행을 요청하는 중…' }; render();
+  try {
+    const started = await api('manualRun');
+    manualRun = { phase: 'waiting', id: started.requestId, text: 'GitHub에서 실행 중이에요 (보통 2~4분)' }; render();
+    const until = Date.now() + MANUAL_TIMEOUT_MS;
+    while (Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, MANUAL_POLL_MS));
+      const { manual } = await api('manualResult').catch(() => ({}));
+      if (manual && manual.requestId === started.requestId) {
+        data.manual = manual; storage.set(DATA_KEY, data);
+        manualRun = { id: started.requestId, ...manualSummary(manual) };
+        return render();
+      }
+    }
+    manualRun = { phase: 'failed', id: started.requestId, text: '결과를 아직 받지 못했어요. GitHub 실행이 늦거나 실패했을 수 있어요. 잠시 뒤 포트폴리오 화면을 확인해 주세요' };
+  } catch (e) {
+    manualRun = { phase: 'failed', id: '', text: `실행하지 못했어요: ${e.message}` };
+  }
+  render();
+}
+
 // ---------------- 설정 화면 ----------------
 const DEFAULT_PREFS = { master: true, paper: true, inflect_month: true, inflect_week: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
 const KINDS = [
@@ -261,6 +296,13 @@ function settingsView() {
     h('div', { class: 'list' }, h('div', { class: 'line' },
       h('div', {}, h('div', { class: 'title' }, '알림 받기'), h('div', { class: 'small' }, '새 신호가 있을 때만 와요')),
       toggle('알림 받기', p.master, () => savePref('master', !p.master)))),
+    h('h2', {}, '지금 실행'),
+    h('div', { class: 'list' }, h('div', { class: 'line' },
+      h('div', {}, h('div', { class: 'title' }, '지금 현재가로 변곡 확인'),
+        h('div', { class: 'small' }, '월봉·주봉 히스토그램 변곡을 잠정으로 판정해요. 5분에 한 번만 실행할 수 있어요')),
+      h('button', { class: 'chip', onclick: runNow, disabled: ['sending', 'waiting'].includes(manualRun.phase) }, '지금 실행'))),
+    manualRun.phase !== 'idle' && h('p', { class: manualRun.phase === 'failed' ? 'error' : 'notice', role: 'status' },
+      manualRun.text, manualRun.phase === 'done' && manualRun.id && ' ', manualRun.phase === 'done' && h('a', { href: '#portfolio' }, '결과 보기')),
     h('h2', {}, '신호 종류별'),
     h('div', { class: 'list' }, KINDS.map(([id, title, desc]) => h('div', { class: 'line' },
       h('div', {}, h('div', { class: 'title' }, title), h('div', { class: 'small' }, desc)),

@@ -74,6 +74,10 @@ dd { margin: 0; font-size: 14px; font-weight: 700; }
 .tile { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; background: #FFFFFF; font-size: 12px; color: #5B6270; }
 .tile b { font-size: 18px; color: #15181E; }
 .tile small { font-size: 11px; }
+.mgroup { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.mgroup .names { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+a.stock.up { color: #B42330; }
+a.stock.down { color: #1D4ED8; }
 button.tile.pick { border: 0; font: inherit; font-size: 12px; text-align: left; min-height: 44px; cursor: pointer; box-shadow: inset 0 0 0 1px #DDE0E6; }
 button.tile.pick[aria-pressed="true"] { background: #EEF2FF; box-shadow: inset 0 0 0 2px #1E3A8A; color: #1E3A8A; }
 button.tile.pick[aria-pressed="true"] b { color: #1E3A8A; }

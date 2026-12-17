@@ -155,6 +155,27 @@ function historyView() {
     footer()];
 }
 
+// ---------------- 수동 실행 결과 카드 (포트폴리오 맨 위) ----------------
+const MANUAL_GROUPS = [['상승', '월', '상승 변곡 (월)'], ['상승', '주', '상승 변곡 (주)'], ['하락', '월', '하락 변곡 (월)'], ['하락', '주', '하락 변곡 (주)']];
+
+function manualCard() {
+  const m = data?.manual;
+  if (!m) return null;
+  const head = h('div', { class: 'row' }, h('b', {}, '수동 실행 결과'),
+    h('span', {}, h('span', { class: 'small' }, `${m.at} `), badge('잠정', 'prov')));
+  if (m.status === '실패') return h('article', { class: 'card' }, head, h('p', { class: 'error' }, `실패: ${m.memo || '원인을 알 수 없어요'}`));
+  if (!m.items.length) return h('article', { class: 'card' }, head, h('p', { class: 'reason' }, '해당 종목 없음'), m.memo && h('p', { class: 'small' }, m.memo));
+  return h('article', { class: 'card' }, head,
+    MANUAL_GROUPS.map(([direction, freq, title]) => {
+      const group = m.items.filter((x) => x.direction === direction && x.freq === freq);
+      const cls = direction === '상승' ? 'up' : 'down';      // 상승 빨강, 하락 파랑 (기존 색 규칙)
+      return h('div', { class: 'mgroup' }, h('b', { class: cls }, `${title} ${group.length}`),
+        group.length ? h('div', { class: 'names' }, group.map((x) => h('a', { class: `stock ${cls}`, href: `#stock/${x.code}` }, x.name || x.code)))
+          : h('span', { class: 'small' }, '없음'));
+    }),
+    m.memo && h('p', { class: 'small' }, m.memo));
+}
+
 // ---------------- 포트폴리오 ----------------
 function portfolioView() {
   const held = signalRows().filter((r) => r['구분'] === '보유').map((r) => {
@@ -187,6 +208,7 @@ function portfolioView() {
     h('header', {}, h('h1', {}, '포트폴리오'),
       h('p', { class: 'sub' }, `보유종목 ${held.length}개 · ${data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요'}`)),
     errorBox(), oldScript(),
+    manualCard(),
     h('div', { class: 'tiles three' },
       filterTile('all', '전체'), filterTile('hold', '보유 구간'), filterTile('cash', '현금 구간')),
     chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ['name', '가나다순']],
