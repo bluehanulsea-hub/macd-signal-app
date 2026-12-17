@@ -213,7 +213,7 @@ function portfolioView() {
     h('header', {}, h('h1', {}, '포트폴리오'),
       h('p', { class: 'sub' }, `보유종목 ${held.length}개 · ${data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요'}`)),
     errorBox(), oldScript(),
-    manualSection(),
+    ...manualSection(),
     h('div', { class: 'tiles three' },
       filterTile('all', '전체'), filterTile('hold', '보유 구간'), filterTile('cash', '현금 구간')),
     chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ['name', '가나다순']],

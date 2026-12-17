@@ -375,7 +375,8 @@ function render() {
   const parts = !connected ? connectView()
     : page === 'stock' && /^\d[0-9A-Z]{5}$/.test(code) ? stockView(code)
     : (Object.hasOwn(PAGES, page) ? PAGES[page] : signalsView)();
-  view.replaceChildren(...parts.filter(Boolean));
+  // 화면 조각이 배열을 품어도 요소를 하나씩 붙인다 (배열을 그대로 넘기면 DOM이 "[object HTMLDivElement]" 글자로 바꾼다)
+  view.replaceChildren(...parts.flat(Infinity).filter(Boolean));
 }
 
 window.addEventListener('hashchange', () => { errorText = ''; watchAsk = ''; render(); window.scrollTo(0, 0); });
