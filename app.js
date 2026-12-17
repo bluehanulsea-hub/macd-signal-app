@@ -192,8 +192,42 @@ async function runNow() {
   render();
 }
 
+// ---------------- 자동 수동 실행 시각 ----------------
+const AUTO_MAX = 3;
+const AUTO_DEFAULTS = ['14:30', '11:30', '09:30', '13:00'];
+const autoList = (text) => String(text ?? '').split(';').filter((x) => /^\d\d:\d\d=[01]$/.test(x))
+  .map((x) => ({ time: x.slice(0, 5), on: x.endsWith('=1') }));
+const autoText = (list) => list.map((x) => `${x.time}=${x.on ? 1 : 0}`).join(';');
+const autoTimeOptions = () => Array.from({ length: 145 }, (_, i) => `${String(8 + Math.floor(i / 12)).padStart(2, '0')}:${String(i % 12 * 5).padStart(2, '0')}`);
+
+function autoView(p) {
+  const list = autoList(p.auto_times);
+  const save = (next) => savePref('auto_times', autoText(next));
+  const options = autoTimeOptions();
+  const rows = list.map((x, i) => {
+    const choices = options.includes(x.time) ? options : [...options, x.time].sort();
+    return h('div', { class: 'line' },
+      h('div', { class: 'auto-time' },
+        h('select', { 'aria-label': `자동 실행 시각 ${i + 1}`, disabled: !p.master, onchange: (e) => {
+          const t = e.target.value;
+          if (list.some((y, j) => j !== i && y.time === t)) { errorText = '같은 시각은 한 번만 넣을 수 있어요'; return render(); }
+          save(list.map((y, j) => j === i ? { ...y, time: t } : y));
+        } }, choices.map((t) => h('option', { value: t, selected: t === x.time }, t))),
+        h('button', { class: 'chip', onclick: () => save(list.filter((_, j) => j !== i)), 'aria-label': `${x.time} 삭제` }, '삭제')),
+      toggle(`자동 실행 ${x.time}`, x.on, () => save(list.map((y, j) => j === i ? { ...y, on: !y.on } : y))));
+  });
+  const next = AUTO_DEFAULTS.find((t) => !list.some((x) => x.time === t)) ?? '10:00';
+  return [
+    h('h2', {}, '자동 수동 실행 시각'),
+    h('div', { class: 'list' }, rows.length ? rows : h('div', { class: 'line' }, h('div', { class: 'small' }, '등록된 시각이 없어요'))),
+    h('button', { class: 'button', disabled: list.length >= AUTO_MAX,
+      onclick: () => save([...list, { time: next, on: false }]) }, list.length >= AUTO_MAX ? `최대 ${AUTO_MAX}개까지 넣을 수 있어요` : '시각 추가'),
+    h('p', { class: 'small' }, '평일(한국 휴장일 제외)에 켜 둔 시각이 되면 "지금 실행"과 같은 판정·알림을 자동으로 해요. 5분 단위로 확인해서 몇 분 늦을 수 있어요.'),
+  ];
+}
+
 // ---------------- 설정 화면 ----------------
-const DEFAULT_PREFS = { master: true, paper: true, inflect_month: true, inflect_week: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00' };
+const DEFAULT_PREFS = { master: true, paper: true, inflect_month: true, inflect_week: true, exit: true, sell_watch: true, newbuy: true, prov: true, result: true, error: true, quiet: false, quiet_start: '22:00', quiet_end: '07:00', auto_times: '14:30=0' };
 const KINDS = [
   ['exit', '보유종목 매도', '전량 매도 신호 · 맨 먼저 보내요'],
   ['newbuy', '매수 신호', '월말 판정에서 새로 매수 구간이 된 종목'],
@@ -303,6 +337,7 @@ function settingsView() {
       h('button', { class: 'chip', onclick: runNow, disabled: ['sending', 'waiting'].includes(manualRun.phase) }, '지금 실행'))),
     manualRun.phase !== 'idle' && h('p', { class: manualRun.phase === 'failed' ? 'error' : 'notice', role: 'status' },
       manualRun.text, manualRun.phase === 'done' && manualRun.id && ' ', manualRun.phase === 'done' && h('a', { href: '#portfolio' }, '결과 보기')),
+    ...autoView(p),
     h('h2', {}, '신호 종류별'),
     h('div', { class: 'list' }, KINDS.map(([id, title, desc]) => h('div', { class: 'line' },
       h('div', {}, h('div', { class: 'title' }, title), h('div', { class: 'small' }, desc)),

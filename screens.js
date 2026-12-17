@@ -155,35 +155,37 @@ function historyView() {
     footer()];
 }
 
-// ---------------- 수동 실행 결과 카드 (포트폴리오 맨 위) ----------------
-const MANUAL_GROUPS = [['상승', '월', '상승 변곡 (월)'], ['상승', '주', '상승 변곡 (주)'], ['하락', '월', '하락 변곡 (월)'], ['하락', '주', '하락 변곡 (주)']];
+// ---------------- 수동 실행 결과 (포트폴리오 맨 위 카드 4개) ----------------
+const MANUAL_GROUPS = [['상승', '월', '상승 변곡(월)'], ['상승', '주', '상승 변곡(주)'], ['하락', '월', '하락 변곡(월)'], ['하락', '주', '하락 변곡(주)']];
+let portfolioManual = null;    // 선택된 수동 실행 카드 ('상승-월' …). 있으면 기존 전체/보유/현금 필터보다 우선한다
 
-function manualCard() {
+const manualId = (direction, freq) => `${direction}-${freq}`;
+const manualCodes = (direction, freq) => new Set((data?.manual?.items ?? [])
+  .filter((x) => x.direction === direction && x.freq === freq).map((x) => x.code));
+
+function manualSection() {
   const m = data?.manual;
-  if (!m) return null;
-  const head = h('div', { class: 'row' }, h('b', {}, '수동 실행 결과'),
+  if (!m) return [];
+  const head = h('div', { class: 'row manual-head' }, h('b', {}, '수동 실행 결과'),
     h('span', {}, h('span', { class: 'small' }, `${m.at} `), badge('잠정', 'prov')));
-  if (m.status === '실패') return h('article', { class: 'card' }, head, h('p', { class: 'error' }, `실패: ${m.memo || '원인을 알 수 없어요'}`));
-  if (!m.items.length) return h('article', { class: 'card' }, head, h('p', { class: 'reason' }, '해당 종목 없음'), m.memo && h('p', { class: 'small' }, m.memo));
-  return h('article', { class: 'card' }, head,
-    MANUAL_GROUPS.map(([direction, freq, title]) => {
-      const group = m.items.filter((x) => x.direction === direction && x.freq === freq);
-      const cls = direction === '상승' ? 'up' : 'down';      // 상승 빨강, 하락 파랑 (기존 색 규칙)
-      return h('div', { class: 'mgroup' }, h('b', { class: cls }, `${title} ${group.length}`),
-        group.length ? h('div', { class: 'names' }, group.map((x) => h('a', { class: `stock ${cls}`, href: `#stock/${x.code}` }, x.name || x.code)))
-          : h('span', { class: 'small' }, '없음'));
-    }),
-    m.memo && h('p', { class: 'small' }, m.memo));
+  if (m.status === '실패') return [head, h('p', { class: 'error' }, `실패: ${m.memo || '원인을 알 수 없어요'}`)];
+  return [head, h('div', { class: 'tiles' }, MANUAL_GROUPS.map(([direction, freq, title]) => {
+    const id = manualId(direction, freq), n = manualCodes(direction, freq).size;
+    return h('button', { class: `tile pick ${direction === '상승' ? 'up' : 'down'}`, 'aria-pressed': String(portfolioManual === id),
+      disabled: n === 0, onclick: () => { portfolioManual = portfolioManual === id ? null : id; render(); } },
+    h('span', {}, title), h('b', {}, `${n}종목`));
+  })), m.memo && h('p', { class: 'small' }, m.memo)];
 }
 
 // ---------------- 포트폴리오 ----------------
 function portfolioView() {
-  const held = signalRows().filter((r) => r['구분'] === '보유').map((r) => {
+  const everyone = signalRows().map((r) => {
     const close = toNumber(r['종가']), avg = toNumber(r['평균단가']), quantity = toNumber(r['수량']);
     const actual = toNumber(r['실제 비중(%)']), recommended = toNumber(r['권장 비중(%)']);
     return { r, close, avg, quantity, actual, recommended, profit: close && avg ? (close / avg - 1) * 100 : null,
       gap: actual != null && recommended != null ? actual - recommended : null };
   });
+  const held = everyone.filter((x) => x.r['구분'] === '보유');
   const inZone = (x, zone) => x.r['월말 판정 구간'] === zone;   // 카드의 구간 배지와 같은 기준
   const counts = { all: held.length, hold: held.filter((x) => inZone(x, '보유 구간')).length, cash: held.filter((x) => inZone(x, '현금 구간')).length };
   const zoneOf = { hold: '보유 구간', cash: '현금 구간' };
@@ -192,7 +194,10 @@ function portfolioView() {
     profit: (a, b) => (b.profit ?? -1e9) - (a.profit ?? -1e9),
     name: (a, b) => (a.r['종목명'] || a.r['종목코드']).localeCompare(b.r['종목명'] || b.r['종목코드'], 'ko'),
   };
-  const shown = (portfolioFilter === 'all' ? held : held.filter((x) => inZone(x, zoneOf[portfolioFilter]))).sort(sorts[portfolioSort]);
+  if (portfolioManual && !data?.manual?.items?.length) portfolioManual = null;   // 결과가 바뀌어 없어졌으면 선택을 푼다
+  const manualPick = portfolioManual && manualCodes(...portfolioManual.split('-'));   // 선택된 수동 실행 카드의 종목 (보유·관심 모두)
+  const shown = (manualPick ? everyone.filter((x) => manualPick.has(x.r['종목코드']))
+    : portfolioFilter === 'all' ? held : held.filter((x) => inZone(x, zoneOf[portfolioFilter]))).sort(sorts[portfolioSort]);
   const clamp = (v) => `${Math.max(0, Math.min(100, v ?? 0))}%`;
   const bar = (actual, recommended) => {
     const fill = h('div', { class: 'fill' }), mark = h('div', { class: 'mark' });
@@ -201,19 +206,19 @@ function portfolioView() {
     mark.hidden = recommended == null;
     return h('div', { class: 'bar', 'aria-hidden': 'true' }, fill, mark);
   };
-  const filterTile = (id, name) => h('button', { class: 'tile pick', 'aria-pressed': String(portfolioFilter === id),
-    onclick: () => { portfolioFilter = id; render(); } }, h('span', {}, name), h('b', {}, `${counts[id]}종목`));
+  const filterTile = (id, name) => h('button', { class: 'tile pick', 'aria-pressed': String(!portfolioManual && portfolioFilter === id),
+    onclick: () => { portfolioFilter = id; portfolioManual = null; render(); } }, h('span', {}, name), h('b', {}, `${counts[id]}종목`));
   const percent = (v) => v == null ? '-' : `${v}%`;
   return [
     h('header', {}, h('h1', {}, '포트폴리오'),
       h('p', { class: 'sub' }, `보유종목 ${held.length}개 · ${data?.updated ? `${data.updated} 갱신` : '아직 데이터가 없어요'}`)),
     errorBox(), oldScript(),
-    manualCard(),
+    manualSection(),
     h('div', { class: 'tiles three' },
       filterTile('all', '전체'), filterTile('hold', '보유 구간'), filterTile('cash', '현금 구간')),
     chips([['gap', '비중 차이 순'], ['profit', '수익률 순'], ['name', '가나다순']],
       portfolioSort, (id) => { portfolioSort = id; }),
-    shown.length === 0 && h('p', { class: 'small' }, '이 구간에 해당하는 종목이 없어요'),
+    shown.length === 0 && h('p', { class: 'small' }, manualPick ? '선택한 변곡 종목이 신호 목록에 없어요' : '이 구간에 해당하는 종목이 없어요'),
     h('div', { class: 'stack' }, shown.map((x) => h('article', { class: 'card' },
       h('div', { class: 'row' },
         h('div', {}, h('b', { class: 'name' }, stockLink(x.r['종목코드'], x.r['종목명'])), ' ', h('span', { class: 'code' }, x.r['종목코드'])),
